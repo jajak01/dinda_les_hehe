@@ -137,15 +137,16 @@ export async function createSession(formData: FormData) {
   const student_id = formData.get('student_id') as string
   const date = formData.get('date') as string
   const time = formData.get('time') as string
-  const subject = formData.get('subject') as string || 'Matematika'
   const notes = formData.get('notes') as string
-  const priceStr = formData.get('price') as string
-  const price = priceStr ? parseFloat(priceStr) : 50000
+  
+  // Floating Logic: Use value if typed, otherwise use default
+  const rawSubject = formData.get('subject') as string
+  const subject = (!rawSubject || rawSubject.trim() === '') ? 'isikan mapel' : rawSubject
 
-  // Validate required fields
-  if (!student_id || !date || !time) {
-    throw new Error('Student ID, Date, and Time are required!')
-  }
+  const priceStr = formData.get('price') as string
+  const price = (!priceStr || priceStr.trim() === '') ? 20000 : parseFloat(priceStr)
+
+  if (!student_id || !date || !time) throw new Error('Missing required fields')
 
   const { data, error } = await supabaseServer
     .from('sessions')
@@ -156,9 +157,10 @@ export async function createSession(formData: FormData) {
       subject,
       notes,
       price,
+      status: formData.get('status') || 'scheduled',
+      payment_status: formData.get('payment_status') || 'pending',
     })
-    .select()
-    .single()
+    .select().single()
 
   if (error) throw error
   revalidatePath('/sessions')
@@ -166,40 +168,26 @@ export async function createSession(formData: FormData) {
 }
 
 export async function updateSession(id: string, formData: FormData) {
-  const date = formData.get('date') as string
-  const time = formData.get('time') as string
-  const subject = formData.get('subject') as string
-  const notes = formData.get('notes') as string
-  const status = formData.get('status') as string
-  const payment_status = formData.get('payment_status') as string
-  const payment_date = formData.get('payment_date') as string
+  const rawSubject = formData.get('subject') as string
   const priceStr = formData.get('price') as string
-  const price = priceStr ? parseFloat(priceStr) : 50000
 
   const updateData: any = {
-    price,
-  }
-
-  // Only include fields that have valid values
-  if (date) updateData.date = date
-  if (time) updateData.time = time
-  if (subject) updateData.subject = subject
-  if (notes) updateData.notes = notes
-  if (status) updateData.status = status
-  if (payment_status) updateData.payment_status = payment_status
-  if (payment_date) updateData.payment_date = payment_date
-
-  // If no fields to update, return early
-  if (Object.keys(updateData).length === 1) {
-    return await getSession(id)
+    date: formData.get('date'),
+    time: formData.get('time'),
+    notes: formData.get('notes'),
+    status: formData.get('status'),
+    payment_status: formData.get('payment_status'),
+    payment_date: formData.get('payment_date') || null,
+    // Apply floating defaults on update too
+    subject: (!rawSubject || rawSubject.trim() === '') ? 'isikan mapel' : rawSubject,
+    price: (!priceStr || priceStr.trim() === '') ? 20000 : parseFloat(priceStr),
   }
 
   const { data, error } = await supabaseServer
     .from('sessions')
     .update(updateData)
     .eq('id', id)
-    .select()
-    .single()
+    .select().single()
 
   if (error) throw error
   revalidatePath('/sessions')
